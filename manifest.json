@@ -1,0 +1,20 @@
+{
+  "name": "Генератор приказов",
+  "short_name": "Приказы",
+  "start_url": "/prikaz-app/",
+  "display": "standalone",
+  "background_color": "#0d1b2a",
+  "theme_color": "#c9a84c",
+  "icons": [
+    {
+      "src": "https://via.placeholder.com/192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://via.placeholder.com/512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
