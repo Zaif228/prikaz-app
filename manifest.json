@@ -1,7 +1,8 @@
 {
   "name": "Генератор приказов",
   "short_name": "Приказы",
-  "start_url": "/prikaz-app/",
+  "start_url": "https://zaif228.github.io/prikaz-app/",
+  "scope": "https://zaif228.github.io/prikaz-app/",
   "display": "standalone",
   "background_color": "#0d1b2a",
   "theme_color": "#c9a84c",
