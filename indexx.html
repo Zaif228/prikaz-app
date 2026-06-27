@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Генератор приказов</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{--navy:#0d1b2a;--navy-mid:#1b2f48;--navy-light:#253d57;--gold:#c9a84c;--gold-light:#e8c97a;--white:#f4f6f8;--gray:#8a9bb0;--danger:#c0392b;--success:#27ae60;--mono:'Courier New',Courier,monospace;--sans:'Segoe UI',system-ui,sans-serif;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--navy);color:var(--white);font-family:var(--sans);min-height:100vh;display:flex;flex-direction:column;align-items:center;}
+  header{width:100%;background:var(--navy-mid);border-bottom:2px solid var(--gold);padding:18px 40px;display:flex;align-items:center;gap:16px;}
+  .header-emblem{width:36px;height:36px;border:2px solid var(--gold);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--gold);font-weight:bold;flex-shrink:0;}
+  header h1{font-size:18px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
+  header p{font-size:12px;color:var(--gray);margin-top:2px;}
+  main{width:100%;max-width:900px;padding:40px 24px 60px;}
+  .upload-zone{border:2px dashed var(--navy-light);border-radius:8px;padding:40px 32px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;background:var(--navy-mid);position:relative;}
+  .upload-zone:hover,.upload-zone.drag-over{border-color:var(--gold);background:var(--navy-light);}
+  .upload-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+  .upload-icon{font-size:40px;margin-bottom:12px;display:block;}
+  .upload-zone h2{font-size:15px;font-weight:600;margin-bottom:6px;}
+  .upload-zone p{font-size:13px;color:var(--gray);}
+  .file-name{margin-top:12px;font-family:var(--mono);font-size:13px;color:var(--gold);background:rgba(201,168,76,.1);padding:5px 10px;border-radius:4px;display:inline-block;}
+  .status-bar{margin-top:16px;padding:11px 16px;border-radius:6px;font-size:13px;display:none;align-items:center;gap:10px;}
+  .status-bar.show{display:flex;}
+  .status-bar.info{background:rgba(37,61,87,.8);border:1px solid var(--navy-light);color:var(--gray);}
+  .status-bar.error{background:rgba(192,57,43,.15);border:1px solid var(--danger);color:#e74c3c;}
+  .status-bar.success{background:rgba(39,174,96,.1);border:1px solid var(--success);color:#2ecc71;}
+  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex-shrink:0;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .tabs{display:flex;gap:0;margin-top:28px;border-bottom:2px solid var(--navy-light);}
+  .tab{padding:10px 22px;font-size:13px;font-weight:600;cursor:pointer;color:var(--gray);border-bottom:2px solid transparent;margin-bottom:-2px;transition:color .15s,border-color .15s;user-select:none;}
+  .tab.active{color:var(--gold);border-bottom-color:var(--gold);}
+  .tab:hover:not(.active){color:var(--white);}
+  .tab-badge{background:var(--navy-light);color:var(--gray);font-size:11px;padding:1px 6px;border-radius:8px;margin-left:6px;}
+  .tab.active .tab-badge{background:rgba(201,168,76,.2);color:var(--gold);}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+  .results-section{margin-top:20px;}
+  .section-label{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+  .section-label::after{content:'';flex:1;height:1px;background:var(--navy-light);}
+  .date-group{background:var(--navy-mid);border:1px solid var(--navy-light);border-radius:8px;margin-bottom:10px;overflow:hidden;}
+  .date-group-header{padding:11px 16px;background:var(--navy-light);display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+  .date-group-header:hover{background:#2e4d6b;}
+  .date-label{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--gold);}
+  .person-count{font-size:12px;color:var(--gray);background:var(--navy);padding:2px 8px;border-radius:10px;}
+  .date-group-body{padding:10px 16px;}
+  .person-row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--navy-light);font-size:13px;}
+  .person-row:last-child{border-bottom:none;}
+  .person-num{color:var(--gold);font-family:var(--mono);font-size:12px;min-width:20px;padding-top:4px;}
+  .person-info{flex:1;display:flex;flex-direction:column;gap:4px;}
+  .person-info input{background:transparent;border:none;border-bottom:1px dashed var(--navy-light);color:var(--white);font-family:var(--sans);font-size:13px;width:100%;outline:none;padding:1px 2px;}
+  .person-info input:focus{border-bottom-color:var(--gold);background:rgba(201,168,76,.05);}
+  .field-row{display:flex;align-items:center;gap:6px;color:var(--gray);font-size:12px;}
+  .field-row input{flex:1;}
+  .field-row label{white-space:nowrap;font-size:11px;}
+  .actions{margin-top:24px;display:flex;gap:12px;flex-wrap:wrap;}
+  button{padding:11px 22px;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;letter-spacing:.04em;transition:opacity .15s,transform .1s;}
+  button:active{transform:scale(.98);}
+  button:disabled{opacity:.4;cursor:not-allowed;}
+  .btn-primary{background:var(--gold);color:var(--navy);flex:1;min-width:200px;}
+  .btn-primary:hover:not(:disabled){background:var(--gold-light);}
+  .btn-secondary{background:var(--navy-light);color:var(--white);border:1px solid var(--navy-light);}
+  .btn-secondary:hover{background:#2e4d6b;}
+  .download-list{margin-top:20px;display:none;}
+  .download-list.show{display:block;}
+  .download-item{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--navy-mid);border:1px solid var(--navy-light);border-radius:6px;margin-bottom:8px;font-size:13px;}
+  .download-item-name{font-family:var(--mono);color:var(--white);display:flex;align-items:center;gap:8px;}
+  .download-item-name span{color:var(--gray);}
+  .btn-dl{background:rgba(201,168,76,.15);color:var(--gold);border:1px solid rgba(201,168,76,.3);padding:6px 14px;font-size:12px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block;}
+  .btn-dl:hover{background:rgba(201,168,76,.25);}
+  .tip{margin-top:14px;font-size:12px;color:var(--gray);background:rgba(37,61,87,.5);border-left:3px solid var(--navy-light);padding:9px 14px;border-radius:0 4px 4px 0;line-height:1.6;}
+  .tip strong{color:var(--white);}
+  .empty-state{text-align:center;padding:32px;color:var(--gray);font-size:13px;}
+  .progress-bar{height:4px;background:var(--navy-light);border-radius:2px;margin-top:8px;overflow:hidden;display:none;}
+  .progress-bar.show{display:block;}
+  .progress-fill{height:100%;background:var(--gold);border-radius:2px;transition:width .3s;}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-emblem">§</div>
+  <div>
+    <h1>Генератор приказов</h1>
+    <p>§1 «Полагать прибывшими» + §2 «Полагать убывшими» • родительный падёж</p>
+  </div>
+</header>
+<main>
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept=".docx"/>
+    <span class="upload-icon">📄</span>
+    <h2>Загрузите файл с предписаниями</h2>
+    <p>Перетащите .docx файл сюда или нажмите для выбора</p>
+    <div class="file-name" id="fileName" style="display:none"></div>
+  </div>
+  <div class="status-bar info" id="statusBar">
+    <div class="spinner" id="spinner" style="display:none"></div>
+    <span id="statusText"></span>
+  </div>
+  <div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+  <div class="tip"><strong>Формат:</strong> файл содержит блоки «ПРЕДПИСАНИЕ №...» с датами «с ДД.ММ.ГГГГ по ДД.ММ.ГГГГ». При генерации ФИО и звания автоматически склоняются в родительный падёж. Несклоняемые фамилии (на -ко, -ых, -их, -аго и т.п.) остаются без изменений.</div>
+
+  <div id="tabsBlock" style="display:none">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('arriving')">§1 Прибывшие <span class="tab-badge" id="badge1">0</span></div>
+      <div class="tab" onclick="switchTab('departing')">§2 Убывшие <span class="tab-badge" id="badge2">0</span></div>
+    </div>
+    <div class="tab-panel active" id="panel-arriving">
+      <div class="results-section">
+        <div class="section-label">Группировка по дате прибытия</div>
+        <div id="groupsArriving"></div>
+      </div>
+    </div>
+    <div class="tab-panel" id="panel-departing">
+      <div class="results-section">
+        <div class="section-label">Группировка по дате убытия</div>
+        <div id="groupsDeparting"></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn-primary" id="generateBtn" onclick="generateAll()">⬇ Сформировать приказы (.docx)</button>
+      <button class="btn-secondary" onclick="resetAll()">Сбросить</button>
+    </div>
+  </div>
+
+  <div class="download-list" id="downloadList">
+    <div class="section-label">Готовые документы</div>
+    <div id="downloadItems"></div>
+  </div>
+</main>
+<script>
+let groupsByDeparture = {};
+let groupsByArrival   = {};
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+function setStatus(msg, type='info', loading=false){
+  const bar=document.getElementById('statusBar');
+  bar.className=`status-bar show ${type}`;
+  document.getElementById('statusText').textContent=msg;
+  document.getElementById('spinner').style.display=loading?'inline-block':'none';
+}
+function hideStatus(){document.getElementById('statusBar').className='status-bar';}
+function setProgress(pct){
+  const bar=document.getElementById('progressBar');
+  bar.classList.toggle('show', pct>0&&pct<100);
+  document.getElementById('progressFill').style.width=pct+'%';
+}
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  const idx=tab==='arriving'?0:1;
+  document.querySelectorAll('.tab')[idx].classList.add('active');
+  document.getElementById(`panel-${tab}`).classList.add('active');
+}
+
+// ── File ──────────────────────────────────────────────────────────────────────
+const uploadZone=document.getElementById('uploadZone');
+const fileInput=document.getElementById('fileInput');
+uploadZone.addEventListener('dragover',e=>{e.preventDefault();uploadZone.classList.add('drag-over');});
+uploadZone.addEventListener('dragleave',()=>uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop',e=>{e.preventDefault();uploadZone.classList.remove('drag-over');if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
+fileInput.addEventListener('change',e=>{if(e.target.files[0])handleFile(e.target.files[0]);});
+
+function handleFile(file){
+  setStatus('Загрузка файла: '+file.name,'info');
+  if(!file.name.endsWith('.docx')){setStatus('Неверный формат. Нужен .docx файл. Получен: '+file.name,'error');return;}
+  document.getElementById('fileName').textContent=file.name;
+  document.getElementById('fileName').style.display='inline-block';
+  
+  const reader=new FileReader();
+  reader.onerror=function(e){setStatus('FileReader ошибка: '+e.target.error,'error');};
+  reader.onload=async function(e){
+    setStatus('Чтение файла...','info',true);
+    try{
+      const result=await mammoth.extractRawText({arrayBuffer:e.target.result});
+      const txt=result.value;
+      if(!txt||txt.trim().length<10){setStatus('Пустой текст из файла — возможно файл повреждён','error');return;}
+      parseDocument(txt);
+    }catch(err){
+      setStatus('Ошибка mammoth: '+err.message,'error');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── Parse ─────────────────────────────────────────────────────────────────────
+function showDebugModal(text, blocks){
+  const old=document.getElementById('debugModal');if(old)old.remove();
+  const modal=document.createElement('div');
+  modal.id='debugModal';
+  modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;overflow:auto;padding:20px;box-sizing:border-box;';
+  const inner=document.createElement('div');
+  inner.style.cssText='background:#1b2f48;border:1px solid #c9a84c;border-radius:8px;padding:20px;max-width:700px;margin:0 auto;font-family:Courier New,monospace;font-size:12px;color:#f4f6f8;white-space:pre-wrap;word-break:break-all;';
+  inner.textContent='=== ДИАГНОСТИКА ===\nДлина текста: '+text.length+' символов\nБлоков (split по ПРЕДПИСАНИЕ №): '+blocks.length+'\n\n=== ПЕРВЫЕ 800 СИМВОЛОВ ===\n'+text.substring(0,800)+'\n\n=== КОНЕЦ ===';
+  const closeBtn=document.createElement('button');
+  closeBtn.textContent='✕ Закрыть';
+  closeBtn.style.cssText='margin-top:14px;padding:10px 20px;background:#c9a84c;color:#0d1b2a;border:none;border-radius:4px;font-weight:700;cursor:pointer;width:100%;font-size:14px;';
+  closeBtn.onclick=()=>modal.remove();
+  modal.appendChild(inner);
+  modal.appendChild(closeBtn);
+  document.body.appendChild(modal);
+}
+
+function parseDocument(text){
+  // Try multiple strategies for different docx structures
+  let blocks=text.split(/(?=ПРЕДПИСАНИЕ[\s\u00a0]*№)/i).filter(b=>b.trim().length>20);
+  if(blocks.length<=1){
+    blocks=text.split(/(?=ПРЕДПИСАНИЕ)/).filter(b=>b.trim().length>20&&/№/.test(b));
+  }
+  if(blocks.length<=1){
+    showDebugModal(text, blocks);
+    setStatus('Блоки ПРЕДПИСАНИЕ не найдены — открылось окно диагностики','error');
+    return;
+  }
+  groupsByDeparture={};groupsByArrival={};
+  for(const block of blocks){
+    const entry=parseBlock(block);
+    if(!entry)continue;
+    if(entry.dateFrom){
+      if(!groupsByDeparture[entry.dateFrom])groupsByDeparture[entry.dateFrom]=[];
+      groupsByDeparture[entry.dateFrom].push(entry);
+    }
+    if(entry.dateTo){
+      if(!groupsByArrival[entry.dateTo])groupsByArrival[entry.dateTo]=[];
+      groupsByArrival[entry.dateTo].push(JSON.parse(JSON.stringify(entry)));
+    }
+  }
+  if(Object.keys(groupsByDeparture).length===0&&Object.keys(groupsByArrival).length===0){
+    showDebugModal(text, blocks);
+    setStatus('Блоки найдены ('+blocks.length+'), но данные не распознаны — открылось окно диагностики','error');return;
+  }
+  renderAll();
+}
+
+function parseBlock(block){
+  const e={orderNum:'',orderDate:'',orderBase:'',dateFrom:'',dateTo:'',route:'',rank:'',name:'',position:'',vehicle:'',plateNum:''};
+
+  // Order number
+  const numM=block.match(/ПРЕДПИСАНИЕ[\s\u00a0]*№[\s\u00a0]*(\d+)/i);
+  if(numM)e.orderNum=numM[1];
+
+  // Dates: "с 07.05.2026 по 16.05.2026"
+  const datesM=block.match(/с[\s\u00a0]+(\d{2}\.\d{2}\.\d{4})[\s\S]*?по[\s\u00a0]+(\d{2}\.\d{2}\.\d{4})/i);
+  if(datesM){e.dateFrom=datesM[1];e.dateTo=datesM[2];}
+
+  // Order base date: "от 30.04.2026 г."
+  const baseDateM=block.match(/от[\s\u00a0]+(\d{2}\.\d{2}\.\d{4})/i);
+  if(baseDateM)e.orderDate=baseDateM[1];
+
+  // Order base number: "№ 011130" — any digits after №, not the prescription number
+  // Skip the first № (prescription) — find № followed by 5-6 digit number
+  const baseNumM=block.match(/№[\s\u00a0]*(\d{5,7})(?!\d)/g);
+  if(baseNumM&&baseNumM.length>0){
+    // Take last match (order base, not prescription number)
+    const lastMatch=baseNumM[baseNumM.length-1].match(/№[\s\u00a0]*(\d+)/);
+    if(lastMatch)e.orderBase=lastMatch[1];
+  }
+
+  // Route — "Маршрут следования: ..."  (may span multiple lines until next paragraph)
+  const routeM=block.match(/[Мм]аршрут\s+следования[:\s]+([\s\S]*?)(?=\n\s*\n|\(№|\(должн|$)/i);
+  if(routeM){
+    let rawRoute=routeM[1].replace(/\s+/g,' ').replace(/\.\s*$/,'').trim();
+    // If mammoth merged lines, the captured text may itself contain another "Маршрут следования:" — take only what's after it
+    const innerRoute=rawRoute.match(/[Мм]аршрут\s+следования[:\s]+(.+)/i);
+    if(innerRoute) rawRoute=innerRoute[1].trim();
+    // Remove leading "С ДД.ММ.ГГГГ ПО ДД.ММ.ГГГГ" artifact
+    rawRoute=rawRoute.replace(/^[сС]\s+\d{2}\.\d{2}\.\d{4}\s+[пП][оО]\s+\d{2}\.\d{2}\.\d{4}\.?\s*/,'');
+    // Remove trailing date ranges
+    rawRoute=rawRoute.replace(/\s*[сС]\s+\d{2}\.\d{2}\.\d{4}\s+[пП][оО]\s+\d{2}\.\d{2}\.\d{4}.*$/,'');
+    e.route=rawRoute.trim();
+  }
+
+  // Rank + name pattern
+  // Format: "[position] [войсковой части XXXXX] RANK Фамилия Имя Отчество"
+  const ranksPat='рядовой|ефрейтор|младший сержант|сержант|старший сержант|старшина|прапорщик|старший прапорщик|подпрапорщик|младший лейтенант|лейтенант|старший лейтенант|капитан|майор|подполковник|полковник';
+
+  // Try to find in full block text (not line by line, since mammoth may join lines)
+  const personRx=new RegExp(`(${ranksPat})[\\s\\u00a0]+([А-ЯЁ][а-яёА-ЯЁ\\-]+[\\s\\u00a0]+[А-ЯЁ][а-яё]+[\\s\\u00a0]+[А-ЯЁ][а-яё]+)`, 'i');
+  const pm=block.match(personRx);
+  if(pm){
+    e.rank=pm[1].trim().toLowerCase();
+    e.name=pm[2].replace(/\s+/g,' ').trim();
+
+    // Position: text before the rank match, after last newline or sentence
+    const rankIdx=block.indexOf(pm[0]);
+    const textBefore=block.substring(0,rankIdx);
+    // Get last meaningful chunk before rank
+    const posParts=textBefore.split(/\n/).map(l=>l.trim()).filter(l=>l.length>2);
+    if(posParts.length>0){
+      let pos=posParts[posParts.length-1]
+        .replace(/войсковой части[\s\u00a0]*\d+/gi,'')
+        .replace(/(военнослужащ\w*\s+(по\s+)?)?контрактной[\s\u00a0]+службы/gi,'')
+        .replace(/^[\d.,;\-–•]+/,'')
+        .replace(/[,;]+\s*[,;]?/g,',')
+        .replace(/^[,;\s]+|[,;\s]+$/g,'')
+        .trim();
+      if(pos.length>2) e.position=pos;
+    }
+  }
+
+  // Vehicle: look for КамАЗ/УАЗ/ГАЗ + plate
+  const vehicleM=block.match(/(КамАЗ|УАЗ|ГАЗ|КАМАЗ|Урал)[\s\u00a0-]*(\d[\w-]*)/i);
+  if(vehicleM){e.vehicle=vehicleM[1]+'-'+vehicleM[2];}
+  const plateM=block.match(/[гГ]\/[нН][зЗ]?[:\s]+([А-ЯA-Z0-9\s-]{4,12})/i);
+  if(plateM){e.plateNum=plateM[1].trim();}
+
+  if(!e.dateFrom&&!e.dateTo) return null;
+  if(!e.name) return null;
+  return e;
+}
+
+function renderAll(){
+  document.getElementById('badge1').textContent=Object.values(groupsByArrival).reduce((s,a)=>s+a.length,0);
+  document.getElementById('badge2').textContent=Object.values(groupsByDeparture).reduce((s,a)=>s+a.length,0);
+  renderGroups(groupsByArrival,'groupsArriving','arrival');
+  renderGroups(groupsByDeparture,'groupsDeparting','departure');
+  document.getElementById('tabsBlock').style.display='block';
+  const total=Object.values(groupsByDeparture).reduce((s,a)=>s+a.length,0);
+  setStatus(`Найдено ${total} записей. Проверьте данные и нажмите «Сформировать приказы».`,'success');
+}
+
+function renderGroups(groups,containerId,mode){
+  const container=document.getElementById(containerId);
+  container.innerHTML='';
+  const sorted=Object.keys(groups).sort((a,b)=>a.split('.').reverse().join('')>b.split('.').reverse().join('')?1:-1);
+  if(sorted.length===0){container.innerHTML='<div class="empty-state">Нет данных</div>';return;}
+  for(const date of sorted){
+    const people=groups[date];
+    const g=document.createElement('div');
+    g.className='date-group';
+    g.innerHTML=`
+      <div class="date-group-header" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none'">
+        <span class="date-label">📅 ${date}</span>
+        <span class="person-count">${people.length} чел.</span>
+      </div>
+      <div class="date-group-body">
+        ${people.map((p,i)=>`
+          <div class="person-row">
+            <span class="person-num">${i+1}.</span>
+            <div class="person-info">
+              <div class="field-row"><label>ФИО:</label><input value="${p.name}" placeholder="Фамилия Имя Отчество" onchange="updateEntry('${mode}','${date}',${i},'name',this.value)"/></div>
+              <div class="field-row">
+                <label>Звание:</label><input value="${p.rank}" placeholder="ефрейтор" style="max-width:160px" onchange="updateEntry('${mode}','${date}',${i},'rank',this.value)"/>
+                <label>Должность:</label><input value="${p.position}" placeholder="водителя автороты" onchange="updateEntry('${mode}','${date}',${i},'position',this.value)"/>
+              </div>
+              <div class="field-row"><label>Маршрут:</label><input value="${p.route}" placeholder="н.п. X, н.п. Y и обратно" onchange="updateEntry('${mode}','${date}',${i},'route',this.value)"/></div>
+              <div class="field-row">
+                <label>ТС:</label><input value="${p.vehicle}" style="max-width:130px" onchange="updateEntry('${mode}','${date}',${i},'vehicle',this.value)"/>
+                <label>г/р/з:</label><input value="${p.plateNum}" style="max-width:140px" onchange="updateEntry('${mode}','${date}',${i},'plateNum',this.value)"/>
+                ${mode==='departure'?`<label>по:</label><input value="${p.dateTo}" style="max-width:100px" onchange="updateEntry('${mode}','${date}',${i},'dateTo',this.value)"/>`:`<label>с:</label><input value="${p.dateFrom}" style="max-width:100px" onchange="updateEntry('${mode}','${date}',${i},'dateFrom',this.value)"/>`}
+              </div>
+              <div class="field-row">
+                <label>Осн. от:</label><input value="${p.orderDate}" style="max-width:100px" onchange="updateEntry('${mode}','${date}',${i},'orderDate',this.value)"/>
+                <label>№:</label><input value="${p.orderBase}" style="max-width:90px" onchange="updateEntry('${mode}','${date}',${i},'orderBase',this.value)"/>
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>`;
+    container.appendChild(g);
+  }
+}
+
+function updateEntry(mode,date,idx,field,value){
+  const grp=mode==='arrival'?groupsByArrival:groupsByDeparture;
+  if(grp[date]&&grp[date][idx])grp[date][idx][field]=value;
+}
+
+// ── AI Declension ─────────────────────────────────────────────────────────────
+// ── Локальное склонение (без API) ────────────────────────────────────────────
+
+const RANKS_GEN = {
+  'рядовой': 'рядового',
+  'ефрейтор': 'ефрейтора',
+  'младший сержант': 'младшего сержанта',
+  'сержант': 'сержанта',
+  'старший сержант': 'старшего сержанта',
+  'старшина': 'старшины',
+  'прапорщик': 'прапорщика',
+  'старший прапорщик': 'старшего прапорщика',
+  'подпрапорщик': 'подпрапорщика',
+  'младший лейтенант': 'младшего лейтенанта',
+  'лейтенант': 'лейтенанта',
+  'старший лейтенант': 'старшего лейтенанта',
+  'капитан': 'капитана',
+  'майор': 'майора',
+  'подполковник': 'подполковника',
+  'полковник': 'полковника',
+  'генерал-майор': 'генерал-майора',
+  'генерал-лейтенант': 'генерал-лейтенанта',
+};
+
+function declineLastName(w, gender){
+  // gender: 'f' = female, 'm' = male (default)
+  if(!w) return w;
+  const isFemale = (gender === 'f');
+
+  const last1 = w.slice(-1).toLowerCase();
+  const last2 = w.slice(-2).toLowerCase();
+  const last3 = w.slice(-3).toLowerCase();
+
+  // ── НЕСКЛОНЯЕМЫЕ СЛУЧАИ ──────────────────────────────────────────────────
+
+  // 1. Украинские/южнорусские фамилии на -ко, -ло, -но, -ро, -до и т.п.
+  //    (Бондаренко, Шевченко, Дяченко, Коваленко, Гладченко, Савченко...)
+  if(last2==='ко'||last2==='ло'||last2==='но'||last2==='ро'||last2==='до'||last2==='цо') return w;
+
+  // 2. Фамилии на -аго, -ово, -ово (Живаго, Дурново)
+  if(last3==='аго'||last3==='ово'||last3==='ево') return w;
+
+  // 3. Фамилии на -ых, -их (Черных, Белых, Долгих, Седых)
+  if(last2==='ых'||last2==='их') return w;
+
+  // 4. Фамилии на -е (Гёте, Мойсе) — несклоняемые
+  if(last1==='е'||last1==='э'||last1==='ю'||last1==='у'||last1==='о') return w;
+
+  // 5. У женщин: фамилии, оканчивающиеся на согласную или -ь — НЕ склоняются
+  //    (Мороз, Жук, Мельник, Кравець, Степанець...)
+  const consonants = 'бвгджзклмнпрстфхцчшщ';
+  if(isFemale){
+    if(consonants.includes(last1)||last1==='ь') return w;
+  }
+
+  // ── СКЛОНЯЕМЫЕ СЛУЧАИ ────────────────────────────────────────────────────
+
+  // 6. Адъективные фамилии на -ый/-ий/-ой (мужской род) → -ого
+  //    Белый, Черный, Горский, Синий, Толстой
+  if(last2==='ый'||last2==='ий'||last2==='ой') return w.slice(0,-2)+'ого';
+
+  // 7. Адъективные фамилии на -ая/-яя (женский род) → не склоняем (редко в армии)
+  if(last2==='ая'||last2==='яя') return w;
+
+  // 8. Фамилии на -а (Голота, Зима, Молодожёнка → Голоты, Зимы, Молодожёнки)
+  if(last1==='а'){
+    // -жа/-ша/-ча/-ца — мягкий переход
+    if('жшчц'.includes(w.slice(-2,-1).toLowerCase())) return w.slice(0,-1)+'и';
+    return w.slice(0,-1)+'ы';
+  }
+
+  // 9. Фамилии на -я (Кудря, Головня → Кудри, Головни)
+  if(last1==='я') return w.slice(0,-1)+'и';
+
+  // 10. Мужские фамилии на -ь (Голубь, Медведь → Голубя, Медведя)
+  if(last1==='ь') return w.slice(0,-1)+'я';
+
+  // 11. Мужские фамилии на -й (Гай, Воробей → Гая, Воробья)
+  if(last1==='й'){
+    if(last2==='ей') return w.slice(0,-2)+'ья'; // Воробей → Воробья
+    return w.slice(0,-1)+'я';
+  }
+
+  // 12. Мужские фамилии на согласную → +а
+  if(consonants.includes(last1)) return w+'а';
+
+  return w; // всё остальное — не трогаем
+}
+
+function declineFirstName(w){
+  if(!w) return w;
+  const last1 = w.slice(-1).toLowerCase();
+  const last2 = w.slice(-2).toLowerCase();
+  
+  // Feminine names ending in -а/-я
+  if(last1==='а') return w.slice(0,-1)+'ы';
+  if(last1==='я') return w.slice(0,-1)+'и';
+  
+  // Masculine names ending in -й (Николай, Андрей, Сергей)
+  if(last1==='й') return w.slice(0,-1)+'я';
+  
+  // Masculine names ending in -ь (Игорь, Даниль)
+  if(last1==='ь') return w.slice(0,-1)+'я';
+  
+  // Masculine names ending in consonant (Иван, Артём, Роман, Владимир)
+  if('бвгджзклмнпрстфхцчшщ'.includes(last1)) return w+'а';
+  
+  return w;
+}
+
+function declinePatronymic(w){
+  if(!w) return w;
+  const last2 = w.slice(-2).toLowerCase();
+  // -ович -> -овича, -евич -> -евича
+  if(last2==='ич') return w+'а';
+  // -овна -> -овны, -евна -> -евны
+  if(last2==='на') return w.slice(0,-1)+'ы';
+  return w;
+}
+
+function declinePosition(pos){
+  if(!pos) return '';
+  pos=pos
+    .replace(/(военнослужащ\w*\s+(по\s+)?)?контрактной[\s\u00a0]+службы/gi,'')
+    .replace(/[,;]+\s*[,;]?/g,',')
+    .replace(/^[,;\s]+|[,;\s]+$/g,'')
+    .trim();
+  if(!pos) return '';
+  // Common military positions
+  const MAP = [
+    [/^водитель(-пулемётчик)?\s+автомобильной\s+роты/i, 'водителя$1 автомобильной роты'],
+    [/^водитель(-пулемётчик)?/i, 'водителя$1'],
+    [/^командир\s+отделения/i, 'командира отделения'],
+    [/^командир\s+взвода/i, 'командира взвода'],
+    [/^заместитель\s+командира\s+взвода/i, 'заместителя командира взвода'],
+    [/^старший\s+водитель/i, 'старшего водителя'],
+    [/^наводчик-оператор/i, 'наводчика-оператора'],
+    [/^пулемётчик/i, 'пулемётчика'],
+    [/^автоматчик/i, 'автоматчика'],
+    [/^стрелок/i, 'стрелка'],
+    [/^гранатомётчик/i, 'гранатомётчика'],
+    [/^снайпер/i, 'снайпера'],
+    [/^сапёр/i, 'сапёра'],
+    [/^санитар/i, 'санитара'],
+    [/^связист/i, 'связиста'],
+    [/^механик-водитель/i, 'механика-водителя'],
+    [/^старший\s+стрелок/i, 'старшего стрелка'],
+    [/^старший\s+сапёр/i, 'старшего сапёра'],
+  ];
+  for(const [rx, rep] of MAP){
+    if(rx.test(pos)) return pos.replace(rx, rep);
+  }
+  return pos; // return as-is if not matched
+}
+
+function declinePerson(p){
+  const rankGen = RANKS_GEN[p.rank.toLowerCase()] || p.rank;
+  
+  const parts = p.name.trim().split(/\s+/);
+  const lastName  = parts[0] || '';
+  const firstName = parts[1] || '';
+  const patronymic= parts[2] || '';
+  
+  // Определяем пол по отчеству (самый надёжный способ)
+  // -овна/-евна/-ична/-инична — женский; -ович/-евич — мужской
+  let gender = 'm';
+  if(patronymic){
+    const pat = patronymic.toLowerCase();
+    if(pat.endsWith('овна')||pat.endsWith('евна')||pat.endsWith('ична')||pat.endsWith('инична')) gender='f';
+  } else if(firstName){
+    // Если нет отчества — по имени
+    const fn = firstName.toLowerCase();
+    if(fn.endsWith('а')||fn.endsWith('я')) gender='f';
+  }
+
+  // Capitalize first letter
+  const cap = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
+  
+  const lastNameGen  = cap(declineLastName(lastName, gender));
+  const firstNameGen = cap(declineFirstName(firstName));
+  const patronymicGen= cap(declinePatronymic(patronymic));
+  
+  const posGen = declinePosition(p.position||'');
+  
+  return {
+    rank: rankGen,
+    lastName: lastNameGen,
+    nameIo: (firstNameGen+(patronymicGen?' '+patronymicGen:'')).trim(),
+    position: posGen
+  };
+}
+
+async function declinePersons(persons){
+  // Local declension — no API needed
+  return persons.map(p => declinePerson(p));
+}
+
+
+async function generateAll(){
+  const btn=document.getElementById('generateBtn');
+  btn.disabled=true;btn.textContent='⏳ Склоняю...';
+  setStatus('Формирую документы со склонением...','info',true);
+  setProgress(5);
+
+  const dlItems=document.getElementById('downloadItems');
+  dlItems.innerHTML='';
+  document.getElementById('downloadList').classList.remove('show');
+
+  // Collect all unique persons across all groups for batch declension
+  const allDates=new Set([...Object.keys(groupsByArrival),...Object.keys(groupsByDeparture)]);
+  const sortedDates=[...allDates].sort((a,b)=>a.split('.').reverse().join('')>b.split('.').reverse().join('')?1:-1);
+
+  // Collect all unique persons (by name) to decline in one batch
+  const allPersonsMap={};
+  for(const grp of [groupsByArrival,groupsByDeparture]){
+    for(const people of Object.values(grp)){
+      for(const p of people){
+        const key=p.name+'|'+p.rank+'|'+p.position;
+        if(!allPersonsMap[key])allPersonsMap[key]=p;
+      }
+    }
+  }
+  const uniquePersons=Object.values(allPersonsMap);
+
+  let declined={};
+  try{
+    setStatus(`Склоняю ${uniquePersons.length} человек...`,'info',true);
+    setProgress(20);
+    const allResults=await declinePersons(uniquePersons);
+    setProgress(45);
+    uniquePersons.forEach((p,i)=>{
+      const key=p.name+'|'+p.rank+'|'+p.position;
+      const r=allResults[i];
+      if(r && r.lastName && r.nameIo){
+        declined[key]=r;
+      } else {
+        const parts=p.name.split(' ');
+        const lastnameTitle=(parts[0]||'').charAt(0).toUpperCase()+(parts[0]||'').slice(1).toLowerCase();
+        declined[key]={rank:p.rank,lastName:lastnameTitle,nameIo:parts.slice(1).join(' '),position:p.position};
+      }
+    });
+    setProgress(50);
+    setStatus('Формирую документы...','info',true);
+  }catch(err){
+    console.error('AI declension failed:', err.message);
+    setStatus('Ошибка AI склонения: '+err.message+' — документы будут без склонения','error');
+    uniquePersons.forEach(p=>{
+      const key=p.name+'|'+p.rank+'|'+p.position;
+      const parts=p.name.split(' ');
+      const lastnameTitle=(parts[0]||'').charAt(0).toUpperCase()+(parts[0]||'').slice(1).toLowerCase();
+      declined[key]={rank:p.rank,lastName:lastnameTitle,nameIo:parts.slice(1).join(' '),position:p.position};
+    });
+  }
+
+  // Generate docs → pack all into one ZIP archive
+  const archiveZip=new JSZip();
+  let done=0;
+  const fileList=[];
+  for(const date of sortedDates){
+    const arrPeople=(groupsByArrival[date]||[]).map(p=>({...p,...declined[p.name+'|'+p.rank+'|'+p.position]}));
+    const depPeople=(groupsByDeparture[date]||[]).map(p=>({...p,...declined[p.name+'|'+p.rank+'|'+p.position]}));
+
+    const sec1=arrPeople.length>0?buildSection1(arrPeople):[];
+    const sec2=depPeople.length>0?buildSection2(depPeople):[];
+
+    let docXml;
+    if(sec1.length>0&&sec2.length>0)docXml=buildDocXmlBoth(sec1,sec2);
+    else docXml=buildDocXmlSingle(sec1.length>0?sec1:sec2);
+
+    const docZip=new JSZip();
+    docZip.file('word/document.xml',docXml);
+    docZip.file('[Content_Types].xml',contentTypes());
+    docZip.file('_rels/.rels',rels());
+    docZip.file('word/_rels/document.xml.rels',wordRels());
+
+    const docBlob=await docZip.generateAsync({type:'uint8array',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+    const safeDate=date.replace(/\./g,'-');
+    const fileName=`${safeDate}.docx`;
+    archiveZip.file(fileName, docBlob);
+
+    const tags=[];
+    if(arrPeople.length>0)tags.push(`§1: ${arrPeople.length} чел.`);
+    if(depPeople.length>0)tags.push(`§2: ${depPeople.length} чел.`);
+    fileList.push({fileName, tags});
+
+    done++;
+    setProgress(50+Math.round(done/sortedDates.length*45));
+  }
+
+  setStatus('Упаковываю архив...','info',true);
+  setProgress(97);
+  const archiveBlob=await archiveZip.generateAsync({type:'blob'});
+  const archiveUrl=URL.createObjectURL(archiveBlob);
+
+  // Show archive download + file list
+  const today=new Date();
+  const archiveName=`приказы_${String(today.getDate()).padStart(2,'0')}-${String(today.getMonth()+1).padStart(2,'0')}-${today.getFullYear()}.zip`;
+
+  const archiveItem=document.createElement('div');
+  archiveItem.className='download-item';
+  archiveItem.style.cssText='border-color:var(--gold);background:rgba(201,168,76,.08);';
+  archiveItem.innerHTML=`<div class="download-item-name">🗜️ ${archiveName} <span>${sortedDates.length} файлов</span></div><a href="${archiveUrl}" download="${archiveName}" class="btn-dl" style="background:rgba(201,168,76,.3);border-color:var(--gold);">⬇ Скачать архив</a>`;
+  dlItems.appendChild(archiveItem);
+
+  // Show list of files inside
+  const listWrap=document.createElement('div');
+  listWrap.style.cssText='margin-top:8px;';
+  fileList.forEach(({fileName,tags})=>{
+    const row=document.createElement('div');
+    row.className='download-item';
+    row.style.cssText='opacity:.7;padding:7px 14px;';
+    row.innerHTML=`<div class="download-item-name" style="font-size:12px;">📄 ${fileName} <span>${tags.join(' | ')}</span></div>`;
+    listWrap.appendChild(row);
+  });
+  dlItems.appendChild(listWrap);
+
+  document.getElementById('downloadList').classList.add('show');
+  setProgress(100);
+  setTimeout(()=>setProgress(0),800);
+  setStatus(`Готово! ${sortedDates.length} документов упакованы в архив. ФИО в родительном падеже.`,'success');
+  btn.disabled=false;btn.textContent='⬇ Сформировать приказы (.docx)';
+}
+
+// ── XML builders ──────────────────────────────────────────────────────────────
+function xmlEsc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+
+function makePara(runs,opts={}){
+  const pPr=[];
+  if(opts.center)pPr.push('<w:jc w:val="center"/>');
+  if(opts.indent)pPr.push(`<w:ind w:firstLine="${opts.indent}"/>`);
+  if(opts.indentLeft)pPr.push(`<w:ind w:left="${opts.indentLeft}"/>`);
+  pPr.push(`<w:spacing w:before="${opts.spacingBefore||0}" w:after="${opts.spacingAfter!==undefined?opts.spacingAfter:120}"/>`);
+  const base=`<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/>`;
+  const runsXml=runs.map(r=>{
+    const rp=[base];
+    if(r.bold)rp.push('<w:b/>');
+    if(r.italic)rp.push('<w:i/>');
+    if(r.underline)rp.push('<w:u w:val="single"/>');
+    return `<w:r><w:rPr>${rp.join('')}</w:rPr><w:t xml:space="preserve">${xmlEsc(r.text)}</w:t></w:r>`;
+  }).join('');
+  return `<w:p><w:pPr>${pPr.join('')}</w:pPr>${runsXml}</w:p>`;
+}
+
+function personLine(p, num){
+  // p has: rank (genitive), lastName (Title case genitive), nameIo (genitive), position (genitive)
+  const rankGen = p.rank ? (p.rank.charAt(0).toUpperCase()+p.rank.slice(1)) : 'Рядового';
+  const fullNameGen = p.lastName && p.nameIo ? `${p.lastName.toUpperCase()} ${p.nameIo}` : (p.name||'_______________');
+  const pos = p.position || 'водителя автомобильной роты';
+  return makePara([
+    {text:`${num})\t`},
+    {text:`${rankGen} `},
+    {text:fullNameGen},
+    {text:`, ${pos};`}
+  ],{indent:1440,spacingBefore:60,spacingAfter:60});
+}
+
+function cleanRoute(route){
+  if(!route) return 'маршрут не указан';
+  // Strip everything up to and including the last occurrence of "МАРШРУТ СЛЕДОВАНИЯ" (case-insensitive)
+  route=route.replace(/^[\s\S]*[Мм]аршрут\s+следования[:\s]*/i,'');
+  // Remove leading date ranges "С ДД.ММ.ГГГГ ПО ДД.ММ.ГГГГ"
+  route=route.replace(/^[сС]\s+\d{2}\.\d{2}\.\d{4}\s+[пП][оО]\s+\d{2}\.\d{2}\.\d{4}\.?\s*/,'');
+  // Remove trailing date ranges
+  route=route.replace(/\s*[сС]\s+\d{2}\.\d{2}\.\d{4}\s+[пП][оО]\s+\d{2}\.\d{2}\.\d{4}.*$/,'');
+  // Remove "БОЕВОЕ РАСПОРЯЖЕНИЕ ..." type prefixes
+  route=route.replace(/^(БОЕВОЕ\s+РАСПОРЯЖЕНИЕ|ПРИКАЗ|РАСПОРЯЖЕНИЕ)[\s\S]*?(Н\.П\.|н\.п\.|$)/i,(_,_a,np)=>np||'');
+  route=route.replace(/\s+/g,' ').replace(/^[\s,.;]+|[\s,.;]+$/g,'').trim();
+  return route||'маршрут не указан';
+}
+
+function buildSection1(people){
+  const paras=[];
+  paras.push(makePara([{text:'§ 1',bold:true}],{center:true,spacingBefore:0,spacingAfter:200}));
+  paras.push(makePara([{text:'Полагать прибывшими:',bold:true}],{spacingAfter:200}));
+  const byRoute={};
+  for(const p of people){const k=cleanRoute(p.route);if(!byRoute[k])byRoute[k]=[];byRoute[k].push(p);}
+  let num=1;
+  for(const [route,rp] of Object.entries(byRoute)){
+    const s=rp[0];
+    paras.push(makePara([
+      {text:`${num}.\t`,bold:true},
+      {text:'Нижепоименованный личный состав из ',bold:true},
+      {text:route.toUpperCase()+' ',bold:true,italic:true,underline:true},
+      {text:`с ${s.dateTo||'__.__.____'} г.:`,bold:true}
+    ],{indent:720,spacingBefore:200,spacingAfter:80}));
+    rp.forEach((p,i)=>paras.push(personLine(p,i+1)));
+    paras.push(makePara([{text:`Вышепоименованный личный состав зачислить на продовольственное обеспечение с ${nextDay(s.dateTo||'')} г.`}],{indentLeft:720,spacingBefore:100,spacingAfter:60}));
+    paras.push(makePara([{text:`Основание: Бр. ГрВ. «З» от ${s.orderDate||'___'} г. № ${s.orderBase||'______'}.`}],{center:true,spacingBefore:60,spacingAfter:240}));
+    num++;
+  }
+  return paras;
+}
+
+function buildSection2(people){
+  const paras=[];
+  paras.push(makePara([{text:'§ 2',bold:true}],{center:true,spacingBefore:0,spacingAfter:200}));
+  paras.push(makePara([{text:'Полагать убывшими:',bold:true}],{spacingAfter:200}));
+  const byRoute={};
+  for(const p of people){const k=cleanRoute(p.route);if(!byRoute[k])byRoute[k]=[];byRoute[k].push(p);}
+  let num=1;
+  for(const [route,rp] of Object.entries(byRoute)){
+    const s=rp[0];
+    paras.push(makePara([
+      {text:`${num}.\t`,bold:true},
+      {text:'Нижепоименованный личный состав в ',bold:true},
+      {text:route.toUpperCase()+' ',bold:true,italic:true,underline:true},
+      {text:`с ${s.dateFrom||'__.__.____'} г.:`,bold:true}
+    ],{indent:720,spacingBefore:200,spacingAfter:80}));
+    rp.forEach((p,i)=>paras.push(personLine(p,i+1)));
+    paras.push(makePara([{text:`Вышепоименованный личный состав исключить с продовольственного обеспечения с ${nextDay(s.dateFrom||'')} г.`}],{indentLeft:720,spacingBefore:100,spacingAfter:60}));
+    paras.push(makePara([{text:`Вышепоименованному личному составу выдать индивидуальный рацион питания (ИРП) и бутилированную воду на ${calcDays(s.dateFrom||'',s.dateTo||'')} по форме №7.`}],{indentLeft:720,spacingBefore:60,spacingAfter:60}));
+    paras.push(makePara([{text:`Основание: Бр. ГрВ. «З» от ${s.orderDate||'___'} г. № ${s.orderBase||'______'}.`}],{center:true,spacingBefore:60,spacingAfter:240}));
+    num++;
+  }
+  return paras;
+}
+
+function wrapDoc(bodyContent){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${bodyContent}
+    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="851" w:bottom="1134" w:left="1701" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>
+  </w:body>
+</w:document>`;
+}
+function buildDocXmlBoth(s1,s2){return wrapDoc([...s1,'<w:p><w:r><w:br w:type="page"/></w:r></w:p>',...s2].join('\n    '));}
+function buildDocXmlSingle(paras){return wrapDoc(paras.join('\n    '));}
+
+function contentTypes(){return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;}
+function rels(){return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;}
+function wordRels(){return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function nextDay(d){
+  if(!d||!d.match(/\d{2}\.\d{2}\.\d{4}/))return d||'__.__.____ ';
+  const [dd,mm,yy]=d.split('.').map(Number);const dt=new Date(yy,mm-1,dd);dt.setDate(dt.getDate()+1);
+  return `${String(dt.getDate()).padStart(2,'0')}.${String(dt.getMonth()+1).padStart(2,'0')}.${dt.getFullYear()}`;
+}
+function calcDays(from,to){
+  if(!from||!to)return '__ (__)';
+  try{
+    const [d1,m1,y1]=from.split('.').map(Number),[d2,m2,y2]=to.split('.').map(Number);
+    const diff=Math.round((new Date(y2,m2-1,d2)-new Date(y1,m1-1,d1))/86400000);
+    if(diff<=0)return '__ (__)';
+    const w=['один','два','три','четыре','пять','шесть','семь','восемь','девять','десять','одиннадцать','двенадцать','тринадцать','четырнадцать','пятнадцать'];
+    return `${diff} (${diff<=15?w[diff-1]:String(diff)}) суток`;
+  }catch{return '__ (__)';}
+}
+function resetAll(){
+  groupsByDeparture={};groupsByArrival={};
+  document.getElementById('tabsBlock').style.display='none';
+  document.getElementById('downloadList').classList.remove('show');
+  document.getElementById('fileName').style.display='none';
+  document.getElementById('fileInput').value='';
+  hideStatus();setProgress(0);
+}
+</script>
+</body>
+</html>
